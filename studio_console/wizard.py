@@ -636,6 +636,10 @@ server {{
         proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 86400s;
         proxy_send_timeout 86400s;
+
+        # The API enforces SHS_MAX_UPLOAD_SIZE_MB; nginx neither caps nor spools the body.
+        client_max_body_size 0;
+        proxy_request_buffering off;
     }}
 
     # Hashed Next.js assets — content-hashed filenames, safe to cache forever.
@@ -684,6 +688,10 @@ server {{
         proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 86400s;
         proxy_send_timeout 86400s;
+
+        # The API enforces SHS_MAX_UPLOAD_SIZE_MB; nginx neither caps nor spools the body.
+        client_max_body_size 0;
+        proxy_request_buffering off;
     }}
 }}
 """
@@ -938,6 +946,10 @@ server {
         proxy_set_header Connection $connection_upgrade;
         proxy_read_timeout 86400s;
         proxy_send_timeout 86400s;
+
+        # The API enforces SHS_MAX_UPLOAD_SIZE_MB; nginx neither caps nor spools the body.
+        client_max_body_size 0;
+        proxy_request_buffering off;
     }
 
     # Hashed Next.js assets — content-hashed filenames, safe to cache forever.
