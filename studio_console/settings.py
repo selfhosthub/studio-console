@@ -24,7 +24,11 @@ from .tui import (
     NavBack,
     NavExit,
     _bold,
+    _cyan,
     _dim,
+    _green,
+    _red,
+    _yellow,
     _interactive_single,
     _interactive_yn,
     _prompt,
@@ -230,17 +234,21 @@ def sync_env(env_file: Path) -> None:
     missing, retire = plan_env_sync(text, settings)
     if not missing and not retire:
         return
-    print(f"\n{_bold('This console has setting changes for .env')}")
+    print(f"\n{_bold('This console has setting changes for .env')}\n")
     if missing:
-        print("  Add:")
+        print(f"  {_green('New settings, added with their default:')}")
         for s in missing:
-            hint = f"  {_dim(s.help[0])}" if s.help else ""
-            print(f"    {s.key}={mask_value(s.key, s.value)}{hint}")
+            print(f"    {_green('+ ' + s.key + '=' + mask_value(s.key, s.value))}")
+            if s.help:
+                print(f"      {_dim(s.help[0])}")
+        print()
     if retire:
-        print(f"  Move to {DEPRECATED_HEADER} (Studio no longer reads them):")
+        print(f"  {_yellow('Retired settings, commented out and moved under ' + DEPRECATED_HEADER + ':')}")
         for key, value in retire:
-            print(f"    {key}={mask_value(key, value)}  {_dim(RETIRED_SETTINGS[key])}")
-    print("  Existing values are not changed.")
+            print(f"    {_yellow(key + '=' + mask_value(key, value) + '  becomes  # ' + key + '=' + mask_value(key, value))}")
+            print(f"      {_dim(RETIRED_SETTINGS[key])}")
+        print()
+    print("  Existing values are not changed.\n")
     if _interactive_yn("Apply these changes to .env?", default=True, nav=False):
         write_secret_text(env_file, apply_env_sync(text, missing, retire))
         ok(f"Updated {env_file}")
@@ -280,7 +288,7 @@ def sync_derived_files(env_file: Path) -> None:
     changed = {p: c for p, c in derived_files(env_file).items() if _current(p) != c}
     if not changed:
         return
-    print(f"\n{_bold('This console renders these files differently:')}")
+    print(f"\n{_bold('This console renders these files differently:')}\n")
     for path, wanted in changed.items():
         diff = difflib.unified_diff(
             (_current(path) or "").splitlines(keepends=True),
@@ -288,12 +296,24 @@ def sync_derived_files(env_file: Path) -> None:
             fromfile=f"{path.name} (current)",
             tofile=f"{path.name} (new)" if wanted is not None else f"{path.name} (removed)",
         )
-        print("".join(diff))
+        print("".join(_color_diff_line(line) for line in diff))
     if _interactive_yn("Write these files?", default=True, nav=False):
         write_derived(changed)
         warn(RESTART_NOTE)
     else:
         warn("Kept the current files. You will be asked again.")
+
+
+def _color_diff_line(line: str) -> str:
+    if line.startswith(("+++", "---")):
+        return _bold(line.rstrip("\n")) + "\n"
+    if line.startswith("+"):
+        return _green(line.rstrip("\n")) + "\n"
+    if line.startswith("-"):
+        return _red(line.rstrip("\n")) + "\n"
+    if line.startswith("@@"):
+        return _cyan(line.rstrip("\n")) + "\n"
+    return line
 
 
 def write_derived(files: dict[Path, str | None]) -> None:
