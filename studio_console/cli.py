@@ -38,6 +38,7 @@ from .commands_launch import (
 def _shape_target(context: str, args) -> bool:
     return context == "host" and getattr(args, "shape", "split") in ("full", "core")
 from .env import _workspace_dir, detect_context, env_path
+from .settings import sync_install
 from .resolve import load_profile
 from .tui import NavBack, NavExit
 from .wizard import wizard, wizard_non_interactive
@@ -189,6 +190,7 @@ def main() -> None:
                     if not wizard(context, ef):
                         return  # wizard aborted
                 # Always show the main menu (wizard saves .env, then we land here)
+                sync_install(ef)
                 config_menu(context, ef)
         except (NavBack, NavExit, KeyboardInterrupt):
             print()

@@ -183,3 +183,16 @@ def test_env_vars_doc_does_not_repeat_template_settings():
     listed = set(re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", doc, re.M))
     repeated = listed & {s.key for s in st.parse_template(TEMPLATE.read_text())}
     assert not repeated, f"documented in templates/.env.example, drop from docs/env-vars.md: {sorted(repeated)}"
+
+
+def test_every_key_setup_writes_is_in_the_template():
+    import re
+
+    src = Path(__file__).parent.parent / "studio_console"
+    pattern = re.compile(r'(?:set_env_value|_set)\([^,]+, *"([A-Z][A-Z0-9_]+)"|^\s+"([A-Z][A-Z0-9_]+)": ', re.M)
+    written: set[str] = set()
+    for path in [src / "wizard.py", *(src / "cloudflare").glob("*.py")]:
+        for a, b in pattern.findall(path.read_text()):
+            written.add(a or b)
+    template = {s.key for s in st.parse_template(TEMPLATE.read_text())}
+    assert not written - template, f"Setup writes these but the template lacks them: {sorted(written - template)}"

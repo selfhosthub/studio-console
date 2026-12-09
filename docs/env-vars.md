@@ -29,24 +29,6 @@ All Studio environment variables use the `SHS_` prefix unless noted.
 | `SHS_ADMIN_PASSWORD` | **No** | Admin password for bootstrap. Consumed and discarded; never persisted. |
 | `SHS_FORCE_PRODUCTION` | **No** | Forces production guards in reset-password flow. Shell only. |
 
-### Cloudflare (optional)
-
-Required only when using Cloudflare Tunnel (`COMPOSE_PROFILES=cloudflared`) or DNS automation via studio-console.
-
-| Variable | Description |
-|----------|-------------|
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID. |
-| `CLOUDFLARE_ZONE_ID` | DNS zone ID. |
-| `CLOUDFLARE_ACCESS_APP_ID` | Zero Trust application ID for the **UI** hostname. Only created when `CONSOLE_IP_RESTRICT_MODE` requires it. |
-| `CLOUDFLARE_ACCESS_API_APP_ID` | Zero Trust application ID for the **API** hostname (split-hostname mode only). Only created when `CONSOLE_IP_RESTRICT_MODE=both`. |
-| `CLOUDFLARE_API_TOKEN` | API token for DNS automation (studio-console). |
-
-### Source Build (optional)
-
-| Variable | Description |
-|----------|-------------|
-| `CONSOLE_REPO_ROOT` | Path to a local Studio checkout. Only needed when building images from source rather than pulling from GHCR. |
-
 ### Context Detection (shell-only, never written to `.env`)
 
 | Variable | Description |
@@ -54,7 +36,6 @@ Required only when using Cloudflare Tunnel (`COMPOSE_PROFILES=cloudflared`) or D
 | `RUNPOD_POD_ID` | Detected at boot to set deployment context to `runpod`. |
 
 ---
-
 ## API Tuning
 
 All have sensible defaults — only override when needed. Loaded from `api/app/config/settings.py` via `pydantic-settings`.
