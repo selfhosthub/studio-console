@@ -174,3 +174,12 @@ def test_review_saves_only_on_yes_and_renders_nginx(tmp_path, monkeypatch):
     assert st._review_and_save(env, data, {"SHS_NGINX_PORT": "8080"})
     assert read_env(env)["SHS_NGINX_PORT"] == "8080"
     assert (tmp_path / "nginx" / "studio.conf").exists()
+
+
+def test_env_vars_doc_does_not_repeat_template_settings():
+    import re
+
+    doc = (Path(__file__).parent.parent / "docs" / "env-vars.md").read_text().partition("## API Tuning")[0]
+    listed = set(re.findall(r"^\| `([A-Z][A-Z0-9_]*)` \|", doc, re.M))
+    repeated = listed & {s.key for s in st.parse_template(TEMPLATE.read_text())}
+    assert not repeated, f"documented in templates/.env.example, drop from docs/env-vars.md: {sorted(repeated)}"

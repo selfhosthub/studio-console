@@ -2,135 +2,30 @@
 
 > **Community & support:** [SelfHostHub Innovators on Skool](https://www.skool.com/selfhostinnovators)
 
-All Studio environment variables use the `SHS_` prefix unless noted. Variables with no default are required — `docker-compose.yml` uses `${VAR:?error}` syntax and will fail to start if they are missing.
+All Studio environment variables use the `SHS_` prefix unless noted.
+
+**Settings the console writes to `.env`** are documented in one place: [`templates/.env.example`](../templates/.env.example), where each setting carries what it does, its valid values and its default. The console's **Settings** menu shows the same text. This page covers the rest: variables the console uses but never writes, API tuning, worker hosts, UI build-time values and development.
 
 ---
 
-## Required Variables
-
-Variables that have no defaults and must be present before startup.
-
-| Variable | Used by | Description |
-|----------|---------|-------------|
-| `SHS_STUDIO_VERSION` | Compose | Docker image tag for all Studio containers. |
-| `SHS_JWT_SECRET_KEY` | API | JWT signing secret. 32+ random chars. |
-| `SHS_WORKER_SHARED_SECRET` | API, workers | Shared secret for worker authentication. 32+ random chars. |
-| `SHS_CREDENTIAL_ENCRYPTION_KEY` | API | AES key for stored provider credentials. 32+ random chars. |
-| `SHS_DATABASE_URL` | API | PostgreSQL connection URL. Format: `postgresql+asyncpg://user:pass@host:port/db`. For `launch-core`, set this in the environment to skip the Database prompt and script an unattended boot against a remote Postgres. |
-| `POSTGRES_PASSWORD` | Postgres | Database superuser password. |
-| `SHS_API_BASE_URL` | UI, non-Docker workers | API base URL (`http://host:port`). Docker workers use `http://api:8000` hardcoded in compose. Required for UI and for workers running outside Docker. |
-| `SHS_PUBLIC_BASE_URL` | All workers | Publicly reachable URL for external API callbacks and file downloads. Must be accessible from the internet. |
-| `SHS_WS_URL` | UI | WebSocket URL (`ws://host:port`). Injected into UI as `NEXT_PUBLIC_WS_URL`. |
-| `SHS_CORS_ORIGINS` | API | Comma-separated allowed CORS origins. Must include the UI origin. |
-| `SHS_WORKSPACE_HOST` | Compose | Host-side path mounted as `/workspace` in all containers (e.g. `~/.studio`). |
-| `SHS_COMMUNITY_SOURCE` | API | Community catalog: local dir name (dev) or GitHub raw URL (prod). |
-| `SHS_PLUS_SOURCE` | API | Plus catalog: local dir name or URL. |
-
----
-
-## Deployment Variables
-
-### Core Application
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SHS_ENV` | `development` | Runtime environment: `development`, `production`, `test`. |
-| `SHS_DEBUG` | `false` | Enables debug mode. Never `true` in production. |
-| `SHS_STUDIO_VERSION` | — | Docker image tag for all Studio containers. Required. |
-| `COMPOSE_PROJECT_NAME` | — | Docker Compose project name. Studio-console sets this to `studio`. |
-| `CONSOLE_COMPONENTS` | — | Comma-separated enabled components (managed by studio-console). |
-| `COMPOSE_PROFILES` | — | Comma-separated Docker Compose profiles. Controls which worker services start. |
-
-### Secrets
-
-| Variable | Written to `.env` | Description |
-|----------|-------------------|-------------|
-| `SHS_JWT_SECRET_KEY` | Yes | JWT signing secret. 32+ chars. Required. |
-| `SHS_WORKER_SHARED_SECRET` | Yes | Worker auth secret. 32+ chars. Required. |
-| `SHS_CREDENTIAL_ENCRYPTION_KEY` | Yes | AES encryption key for stored provider credentials. Required. |
-| `SHS_ADMIN_PASSWORD` | **No (shell only)** | Initial admin password. Used during first-boot bootstrap only; never persisted to `.env` for security. |
-| `SHS_ENTITLEMENT_TOKEN` | Yes | Plus catalog access token. Leave blank to use community catalog only. |
-
-### Database
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SHS_DATABASE_URL` | — | Full PostgreSQL URL. Constructed by studio-console from `POSTGRES_*` vars. Required. |
-| `POSTGRES_USER` | `postgres` | PostgreSQL superuser name. |
-| `POSTGRES_PASSWORD` | — | PostgreSQL superuser password. Required. |
-| `POSTGRES_PORT` | `5432` | Host port for postgres container. |
-
-> `POSTGRES_DB` is hardcoded as `selfhost_studio` in `docker-compose.yml` and is not configurable.
-
-### URLs & Networking
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SHS_API_BASE_URL` | — | API base URL. Sets `NEXT_PUBLIC_API_URL` in the UI container. Required for non-Docker workers. |
-| `SHS_PUBLIC_BASE_URL` | — | Publicly reachable URL for the **UI** (and same-origin API in single-mode). Required by all workers. |
-| `CONSOLE_PUBLIC_API_BASE_URL` | `""` | Optional public URL for the **API** when split-hostname mode is enabled. When set and different from `SHS_PUBLIC_BASE_URL`, the wizard creates a second tunnel ingress + DNS record + Access app. See [topology.md](topology.md). |
-| `SHS_FRONTEND_URL` | `""` | Frontend URL. Derived from `SHS_PUBLIC_BASE_URL` or local address in production. |
-| `SHS_WS_URL` | — | WebSocket URL. Sets `NEXT_PUBLIC_WS_URL` in the UI container. Required. |
-| `SHS_CORS_ORIGINS` | — | Comma-separated CORS origins. Required. In split mode the wizard includes both the UI and API public origins. |
-| `SHS_NGINX_PORT` | `80` | Host port nginx binds to. |
-
-### IP allowlist (Cloudflare Access)
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CONSOLE_IP_RESTRICT_MODE` | `none` | Which Access app(s) get an IP allowlist. Valid values: `none` (no apps gated), `ui` (UI gated, API public — split mode only), `both` (every app gated). See [topology.md](topology.md#choosing-ip-restrictions). |
-| `CONSOLE_IP_ALLOWLIST` | `""` | Optional comma-separated CIDRs to use as the allowlist. When set, the wizard skips the interactive "what's your IP?" prompt. Bare IPs are auto-promoted to `/32`. Example: `1.2.3.4,5.6.7.8/29`. |
-
-### Scaling / Replicas
-
-Managed by studio-console via `docker-compose.override.yml`. Not set in `.env` directly.
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CONSOLE_API_REPLICAS` | `1` | API container replica count. |
-| `CONSOLE_UI_REPLICAS` | `1` | UI container replica count. |
-| `SHS_GENERAL_WORKERS` | — | General worker instance count. |
-| `SHS_TRANSFER_WORKERS` | — | Transfer worker instance count. |
-| `SHS_AUDIO_WORKERS` | — | Audio worker instance count. |
-| `SHS_VIDEO_WORKERS` | — | Video worker instance count. |
-| `SHS_COMFYUI_IMAGE_WORKERS` | — | ComfyUI image worker count. |
-| `CONSOLE_AUDIO_GPU_DEVICE` | - | Audio worker GPU: empty = CPU, `all` = all GPUs, or a device id like `0`. Written into `docker-compose.override.yml` as an nvidia device reservation. |
+## Other Deployment Variables
 
 ### Worker Infrastructure
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SHS_WORKSPACE_ROOT` | `/workspace` | Container-side workspace path. Hardcoded to `/workspace` in Docker compose. Set to an absolute host path for native (non-Docker) workers. |
-| `SHS_WORKSPACE_HOST` | `~/.studio` | Host-side directory mounted as `/workspace` in Docker. Required. |
-| `SHS_STORAGE_BACKEND` | `local` | Storage backend. Currently only `local`. |
-| `SHS_COMFYUI_URL` | `""` | ComfyUI server URL, as reachable from the worker container. Host process on the same machine: `http://host.docker.internal:8188`. Container on the stack's Docker network: `http://<container-name>:8188` (a standalone container must join the network, e.g. `docker run --network studio_prod-network`). Another machine: its LAN or public URL. |
-| `SHS_WHISPER_MODEL` | `base` | Whisper model for subtitle transcription: `tiny`, `base`, `small`, `medium`, `large`, `turbo`. |
 | `HF_HOME` | — | HuggingFace model cache directory. Docker audio workers set this to `$WORKSPACE_HOST/models/huggingface`. |
 
-### Logging
+### API Port
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SHS_LOG_LEVEL` | `INFO` | Log level: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. Studio-console sets `WARNING` in production. Used by API and all workers. |
-| `SHS_LOG_FORMAT` | `rich` | `rich` (human-readable), `json` (structured/log collectors), `pretty` (tests). |
-| `SHS_ENABLE_ACCESS_LOGS` | `false` | Enable per-request HTTP access logs. |
-| `SHS_SUPPRESS_WORKER_POLLING_LOGS` | `true` | Suppresses verbose worker job-poll logs. |
 | `PORT` | — | Shell-only. API HTTP port when running outside Docker (internal default 8000). Not written to `.env`. |
-
-### Catalog & Marketplace
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SHS_COMMUNITY_SOURCE` | — | Community catalog: local dir name or full GitHub raw URL (e.g. `https://raw.githubusercontent.com/selfhosthub/studio-community/main`). Required. |
-| `SHS_PLUS_SOURCE` | — | Plus catalog: dir name or URL. Required. |
-| `SHS_CATALOG_CACHE_HOURS` | `24` | Hours to cache fetched catalog. Studio-console sets `168` (1 week) in production. |
-| `SHS_ENTITLEMENT_TOKEN` | `""` | Plus catalog access token. Optional. |
 
 ### Admin Bootstrap
 
 | Variable | Written to `.env` | Description |
 |----------|-------------------|-------------|
-| `SHS_ADMIN_EMAIL` | Yes (conditional) | Admin email. Written only during first-boot bootstrap. Default: `admin@example.com`. |
 | `SHS_ADMIN_PASSWORD` | **No** | Admin password for bootstrap. Consumed and discarded; never persisted. |
 | `SHS_FORCE_PRODUCTION` | **No** | Forces production guards in reset-password flow. Shell only. |
 
@@ -140,8 +35,6 @@ Required only when using Cloudflare Tunnel (`COMPOSE_PROFILES=cloudflared`) or D
 
 | Variable | Description |
 |----------|-------------|
-| `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel auth token. Used by the `cloudflared` compose service. |
-| `CLOUDFLARE_TUNNEL_ID` | Tunnel UUID. |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID. |
 | `CLOUDFLARE_ZONE_ID` | DNS zone ID. |
 | `CLOUDFLARE_ACCESS_APP_ID` | Zero Trust application ID for the **UI** hostname. Only created when `CONSOLE_IP_RESTRICT_MODE` requires it. |
