@@ -2997,15 +2997,67 @@ def _baked_console_version(release_json: "Path | None" = None) -> str:
         return ""
 
 
-def cmd_self_update(context: str) -> None:
-    """Update studio-console, delegates to the correct mechanism for the install method."""
+_RELEASES_URL = "https://api.github.com/repos/selfhosthub/studio-console/releases?per_page=10"
+
+
+def _console_releases() -> list[dict]:
+    """Published console releases, newest first: [{version, tag, notes}]."""
     import json
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(_RELEASES_URL, headers={"Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode())
+    except (urllib.error.URLError, OSError, json.JSONDecodeError):
+        return []
+    return [
+        {"version": r["tag_name"].lstrip("v"), "tag": r["tag_name"], "notes": r.get("body") or ""}
+        for r in data
+        if r.get("tag_name") and not r.get("draft") and not r.get("prerelease")
+    ]
+
+
+def _pick_console_release(current: str) -> dict | None:
+    """Version list with the current one marked, the picked release's notes, then a confirm."""
+    info("Checking available versions...")
+    releases = _console_releases()
+    if not releases:
+        warn("Could not reach GitHub for the release list. Try again later.")
+        return None
+    options = [
+        f"{r['version']}{'  ← current' if r['version'] == current else ''}{'  (newest)' if i == 0 else ''}"
+        for i, r in enumerate(releases)
+    ]
+    try:
+        pick = releases[_interactive_single(f"Update studio-console (current {current})", options)]
+    except (NavBack, NavExit):
+        return None
+    if pick["version"] == current:
+        info(f"Already on {current}, nothing to do")
+        return None
+    version = pick["version"]
+    print(f"\n{_bold('studio-console ' + version)}")
+    print(pick["notes"].strip() or _dim("(no release notes)"))
+    print()
+    if not _interactive_yn(f"Install studio-console {version}?", default=True, nav=False):
+        info("Nothing changed.")
+        return None
+    return pick
+
+
+def _after_console_update(version: str) -> None:
+    ok(f"Installed studio-console {version}.")
+    info("Restart studio-console. When it opens, it shows any new settings and file changes, and writes nothing until you confirm.")
+
+
+def cmd_self_update(context: str) -> None:
+    """Update studio-console to a version the operator picks, by the install method in use."""
     import os
     import shutil
-    import subprocess
     import tarfile
     import tempfile
-    import urllib.error
     import urllib.request
     from pathlib import Path
 
@@ -3016,14 +3068,13 @@ def cmd_self_update(context: str) -> None:
         if shutil.which("uv") is None:
             warn("uv not found in this container; update by pulling a new image tag.")
             return
-        info("Updating via uv tool...")
-        run(["uv", "tool", "install", "--force", "studio-console"], timeout=120)
-        ok("Updated. Re-run studio-console to use the new version.")
+        pick = _pick_console_release(__version__)
+        if pick is None:
+            return
+        run(_uv_install_cmd(pick["version"]), timeout=120)
+        _after_console_update(pick["version"])
         baked = _baked_console_version()
-        if baked:
-            warn(f"Recreating the container reverts to the baked console ({baked}).")
-        else:
-            warn("Recreating the container reverts to the baked console version.")
+        warn(f"Recreating the container reverts to the baked console{f' ({baked})' if baked else ' version'}.")
         return
 
     method = _detect_install_method()
@@ -3034,58 +3085,39 @@ def cmd_self_update(context: str) -> None:
         return
 
     if method == "brew":
-        info("Updating via Homebrew...")
+        warn("Homebrew installs the version its formula names; it cannot pick a version.")
+        if not _interactive_yn("Run brew upgrade?", default=True, nav=False):
+            return
+        run(["brew", "update"], timeout=120)
         run(["brew", "upgrade", "selfhosthub/studio/studio-console"], timeout=120)
-        ok("Updated")
+        _after_console_update("from Homebrew")
+        return
+
+    pick = _pick_console_release(__version__)
+    if pick is None:
         return
 
     if method == "pip":
-        info("Updating via pip...")
         run(
-            [os.sys.executable, "-m", "pip", "install", "--upgrade", "studio-console"],
+            [os.sys.executable, "-m", "pip", "install", "--no-cache-dir", f"studio-console=={pick['version']}"],
             timeout=120,
         )
-        ok("Updated. Restart studio-console to use the new version.")
+        _after_console_update(pick["version"])
         return
 
     if method == "uv":
-        info("Updating via uv tool...")
-        run(["uv", "tool", "install", "--force", "studio-console"], timeout=120)
-        ok("Updated. Restart studio-console to use the new version.")
+        run(_uv_install_cmd(pick["version"]), timeout=120)
+        _after_console_update(pick["version"])
         return
 
-    # curl installs resolve the latest GitHub release and extract its tarball
-    info("Checking for updates...")
-    api_url = "https://api.github.com/repos/selfhosthub/studio-console/releases/latest"
-    try:
-        req = urllib.request.Request(
-            api_url, headers={"Accept": "application/vnd.github+json"}
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode())
-    except (urllib.error.URLError, OSError, json.JSONDecodeError) as e:
-        fatal(f"Could not reach GitHub: {e}")
-
-    latest_tag = data.get("tag_name", "")
-    latest_version = latest_tag.lstrip("v")
-    if not latest_version:
-        fatal("Could not determine latest version from GitHub response")
-
-    if latest_version == __version__:
-        ok(f"Already up to date ({__version__})")
-        return
-
-    info(f"Updating {__version__} → {latest_version}")
-
-    tarball_url = f"https://github.com/selfhosthub/studio-console/archive/refs/tags/{latest_tag}.tar.gz"
+    # curl installs extract the picked release's tarball over the install dir
+    tarball_url = f"https://github.com/selfhosthub/studio-console/archive/refs/tags/{pick['tag']}.tar.gz"
     install_dir = Path(__file__).resolve().parent.parent
-
     tmp = tempfile.mkdtemp()
     try:
         tarball_path = os.path.join(tmp, "release.tar.gz")
         info("Downloading...")
         urllib.request.urlretrieve(tarball_url, tarball_path)
-
         extract_dir = os.path.join(tmp, "extracted")
         os.makedirs(extract_dir)
         with tarfile.open(tarball_path, "r:gz") as tf:
@@ -3096,7 +3128,6 @@ def cmd_self_update(context: str) -> None:
                     member.name = member.name[len(prefix) :]
                     if member.name:
                         tf.extract(member, extract_dir)
-
         for item in os.listdir(extract_dir):
             src = os.path.join(extract_dir, item)
             dst = os.path.join(str(install_dir), item)
@@ -3106,10 +3137,12 @@ def cmd_self_update(context: str) -> None:
                 shutil.copytree(src, dst)
             else:
                 shutil.copy2(src, dst)
-
-        # Preserve the install method marker
         (install_dir / ".install-method").write_text("curl")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    _after_console_update(pick["version"])
 
-    ok(f"Updated to {latest_version}")
+
+def _uv_install_cmd(version: str) -> list[str]:
+    """uv install of one console version, looking past the cached package list."""
+    return ["uv", "tool", "install", "--force", "--refresh-package", "studio-console", f"studio-console=={version}"]

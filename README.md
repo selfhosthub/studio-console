@@ -187,7 +187,7 @@ Shows a version picker (default: newest), pulls the chosen tag from GHCR, update
 studio-console self-update
 ```
 
-`self-update` detects how Console was installed (uv, pip, or Homebrew) and upgrades in place.
+`self-update` (menu: **Update console**) lists the published versions with yours marked, shows the release notes of the one you pick, and installs exactly that version after you confirm, by however Console was installed (uv, pip, or a download). Picking an older version rolls back. Homebrew installs the version its formula names.
 The next time the updated console starts or stops Studio, it shows any new settings to add to
 `.env`, any retired settings to move under `# === DEPRECATED ===`, and any change to the files it
 renders (`docker-compose.yml`, `nginx/studio.conf`, `docker-compose.override.yml`), and writes
