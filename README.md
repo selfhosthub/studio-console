@@ -158,9 +158,14 @@ Services → View logs      recent logs (all or per-service)
 Services → Stream logs    follow live (Ctrl-C to stop)
 Services → Links          print UI and API docs URLs
 
+Settings                  view and change .env, with each setting's values and default
 Backup → Backup all       database + .env + org files
 Backup → Restore DB       pick a .sql file from disk
 ```
+
+**Settings** shows every setting by section. Secrets and the database password are masked and
+locked; Setup changes them. Changes are held until you review and confirm them, and Studio may
+need a restart afterwards.
 
 Backups land in `~/.studio/backups/studio-YYYYMMDD_HHMMSS/`.
 
@@ -182,7 +187,12 @@ Shows a version picker (default: newest), pulls the chosen tag from GHCR, update
 studio-console self-update
 ```
 
-`self-update` detects how Console was installed (uv, pip, or Homebrew) and upgrades in place. Inside a Studio container it upgrades the bundled console the same way; recreating the container reverts to the version baked into the image.
+`self-update` detects how Console was installed (uv, pip, or Homebrew) and upgrades in place.
+The next time the updated console starts or stops Studio, it shows any new settings to add to
+`.env`, any retired settings to move under `# === DEPRECATED ===`, and any change to the files it
+renders (`docker-compose.yml`, `nginx/studio.conf`, `docker-compose.override.yml`), and writes
+nothing until you confirm. Existing values are never changed. A retired setting you uncomment
+under `# === DEPRECATED ===` stays as you left it. Inside a Studio container it upgrades the bundled console the same way; recreating the container reverts to the version baked into the image.
 
 ---
 

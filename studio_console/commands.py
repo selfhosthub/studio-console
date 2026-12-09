@@ -24,7 +24,6 @@ from .env import (
     _find_repo_root,
     _get_running_services,
     _images_from_env,
-    _validate_env,
     backup_root,
     compose_cmd,
     derive_app_db_url,
@@ -41,6 +40,7 @@ from .env import (
     validate_password,
     write_env,
 )
+from .settings import settings_editor, sync_install
 from .tui import (
     NavBack,
     NavExit,
@@ -180,6 +180,7 @@ def config_menu(context: str, env_file: Path) -> None:
         f"Services        {_dim('start · stop · restart · health · logs · links')}",
         f"Setup           {_dim('wizard: components · secrets · domain · cloudflare')}",
         f"Images          {_dim('build · upgrade · rollback')}",
+        f"Settings        {_dim('view · edit .env')}",
         f"Advanced        {_dim('scale API/UI · per-service ops · cloudflare')}",
         f"Backup          {_dim('backup · restore')}",
         f"Update console  {_dim('upgrade studio-console to latest')}",
@@ -239,12 +240,14 @@ def config_menu(context: str, env_file: Path) -> None:
             elif idx == 2:
                 _submenu_images(context, env_file)
             elif idx == 3:
-                _submenu_advanced(context, env_file)
+                settings_editor(env_file)
             elif idx == 4:
-                _submenu_backup(context, env_file)
+                _submenu_advanced(context, env_file)
             elif idx == 5:
-                cmd_self_update(context)
+                _submenu_backup(context, env_file)
             elif idx == 6:
+                cmd_self_update(context)
+            elif idx == 7:
                 return
         except (NavBack, NavExit):
             pass  # return to main menu
@@ -934,21 +937,6 @@ def cmd_build(env_file: Path, images: list[str] | None, confirm: bool = True) ->
         info("No running services to restart")
 
 
-def _get_repo_version(env_file: Path | None = None) -> str | None:
-    """Read SHS_STUDIO_VERSION from the repo's deploy/.env.example."""
-    repo = _find_repo_root(env_file)
-    if not repo:
-        return None
-    example = repo / "deploy" / ".env.example"
-    if not example.exists():
-        return None
-    for line in example.read_text().splitlines():
-        line = line.strip()
-        if line.startswith("SHS_STUDIO_VERSION="):
-            return line.partition("=")[2].strip()
-    return None
-
-
 def _get_latest_registry_version() -> str | None:
     """Get the latest semver tag from GHCR."""
     versions = _fetch_available_versions(limit=1)
@@ -1019,7 +1007,7 @@ def cmd_start(
         eff = resolve_boot(env_file, profile_path, explicit or {}, os.environ)
         if eff is None:
             return False
-        _validate_env(env_file)
+        sync_install(env_file)
         env_data = read_env(env_file)
 
         if "cloudflared" in env_data.get("COMPOSE_PROFILES", ""):
@@ -1118,7 +1106,7 @@ def cmd_start(
 def cmd_stop(context: str, env_file: Path) -> None:
     """Stop services."""
     if context == "host":
-        _validate_env(env_file)
+        sync_install(env_file)
         info("Stopping Studio...")
         run(compose_cmd(env_file) + ["stop"], timeout=60)
         ok("Studio stopped")
@@ -1644,7 +1632,7 @@ def _create_default_org_admin(
 def cmd_restart(context: str, env_file: Path, service: str | None) -> None:
     """Restart a service or all."""
     if context == "host":
-        _validate_env(env_file)
+        sync_install(env_file)
         if service:
             info(f"Restarting {service}...")
             run(compose_cmd(env_file) + ["restart", service], timeout=60)
@@ -1707,7 +1695,7 @@ def cmd_health(context: str, env_file: Path) -> None:
 
     # Container mode: no nginx, API binds 8000 directly. Host mode: nginx fronts API.
     if context == "host":
-        _validate_env(env_file)  # friendly fatal beats a misleading all-DOWN report
+        sync_install(env_file)  # friendly fatal beats a misleading all-DOWN report
         nginx_port = env_data.get("SHS_NGINX_PORT", "80")
         api_base = f"http://localhost:{nginx_port}"
         print(f"\n{_bold('Health:')}")
@@ -1844,7 +1832,7 @@ def cmd_logs(
     if follow:
         print(_dim("  Press Ctrl-C to stop streaming\n"))
     if context == "host":
-        _validate_env(env_file)
+        sync_install(env_file)
         cmd = compose_cmd(env_file) + ["logs", "--tail=200"]
         if follow:
             cmd.append("-f")

@@ -184,6 +184,21 @@ ENV_SECTIONS = {
 }
 
 # ---------------------------------------------------------------------------
+# Retired settings
+# ---------------------------------------------------------------------------
+
+DEPRECATED_HEADER = "# === DEPRECATED ==="
+DEPRECATED_NOTE = (
+    "# Retired settings Studio no longer reads. Uncomment a line to keep it set;\n"
+    "# console updates never change this section."
+)
+
+# Settings a console update moves to the deprecated section, with the reason shown.
+RETIRED_SETTINGS: dict[str, str] = {
+    "CONSOLE_STORAGE_MODE": "Retired in console 1.10.0: nothing reads it; workers detect SHS_STORAGE_MODE.",
+}
+
+# ---------------------------------------------------------------------------
 # Variable lifecycle manifest
 # ---------------------------------------------------------------------------
 
@@ -248,6 +263,7 @@ ENV_CLASSES: dict[str, str] = {
     "SHS_SUPPRESS_WORKER_POLLING_LOGS": ENV_CLASS_OPERATIONAL,
     "SHS_STORAGE_BACKEND": ENV_CLASS_OPERATIONAL,
     "SHS_MAINTENANCE_MODE": ENV_CLASS_OPERATIONAL,
+    "SHS_MAX_UPLOAD_SIZE_MB": ENV_CLASS_OPERATIONAL,
     "SHS_COMMUNITY_SOURCE": ENV_CLASS_OPERATIONAL,
     "SHS_PLUS_SOURCE": ENV_CLASS_OPERATIONAL,
     "SHS_CATALOG_CACHE_HOURS": ENV_CLASS_OPERATIONAL,
@@ -274,7 +290,6 @@ ENV_CLASSES: dict[str, str] = {
     "CONSOLE_MODELS_PATH": ENV_CLASS_OPERATIONAL,
     "CONSOLE_REPO_ROOT": ENV_CLASS_OPERATIONAL,
     "CONSOLE_SKIP_PRE_RESTORE_SNAPSHOT": ENV_CLASS_OPERATIONAL,
-    "CONSOLE_STORAGE_MODE": ENV_CLASS_OPERATIONAL,
     "CLOUDFLARE_API_TOKEN": ENV_CLASS_OPERATIONAL,
     "COMPOSE_PROJECT_NAME": ENV_CLASS_OPERATIONAL,
     "COMPOSE_PROFILES": ENV_CLASS_OPERATIONAL,

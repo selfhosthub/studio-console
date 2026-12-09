@@ -18,6 +18,7 @@ from typing import Literal, NoReturn
 from .constants import (
     APP_DB_ROLE,
     COMPONENT_TO_IMAGE,
+    DEPRECATED_HEADER,
     ENV_SECTIONS,  # noqa: F401 - re-exported for callers
     IMAGE_BUILD_CONFIG,
     SECRET_KEYS,
@@ -257,15 +258,24 @@ def write_env(path: Path, data: dict[str, str]) -> None:
                     new_lines.append(line)
             else:
                 new_lines.append(line)
-        # Append any new keys not in the original file
-        for key, value in data.items():
-            if key not in written_keys:
-                new_lines.append(f"{key}={value}")
+        # New keys go above the deprecated section, or at the end when there is none
+        added = [f"{key}={value}" for key, value in data.items() if key not in written_keys]
+        if DEPRECATED_HEADER in new_lines:
+            at = new_lines.index(DEPRECATED_HEADER)
+            while at > 0 and not new_lines[at - 1].strip():
+                at -= 1
+            new_lines[at:at] = added
+        else:
+            new_lines.extend(added)
         content = "\n".join(new_lines) + "\n"
     else:
         content = "\n".join(f"{k}={v}" for k, v in data.items()) + "\n"
+    write_secret_text(path, content)
 
-    # Atomic write: write to temp with 600 perms, then rename
+
+def write_secret_text(path: Path, content: str) -> None:
+    """Atomically write *content* to *path* at mode 600."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".env.tmp")
     closed = False
     try:
@@ -499,53 +509,9 @@ def _images_from_env(env_file: Path) -> list[str]:
 
 
 def _env_example_path() -> Path | None:
-    """Find .env.example — bundled in the package, or in the monorepo deploy/ dir."""
-    # Bundled copy (pip/curl/brew installs and standalone repo)
+    """The settings template bundled with the console."""
     bundled = _package_root() / "templates" / ".env.example"
-    if bundled.exists():
-        return bundled
-    # Monorepo checkout fallback
-    repo = _find_repo_root()
-    if repo:
-        example = repo / "deploy" / ".env.example"
-        if example.exists():
-            return example
-    return None
-
-
-def _validate_env(env_file: Path) -> None:
-    """Check .env against .env.example. Fatal if required keys are missing."""
-    if not env_file.exists():
-        fatal(f"No .env found at {env_file}. Run studio-console first.")
-
-    example_file = _env_example_path()
-    if not example_file:
-        return  # Can't validate without the example file
-
-    required = read_env(example_file)
-    actual = read_env(env_file)
-
-    # Keys that are in the example with a value are required
-    missing: list[str] = []
-    for key, val in required.items():
-        if val and key not in actual:
-            missing.append(key)
-
-    if missing:
-        error(f"Missing required env vars ({len(missing)}):")
-        for key in missing:
-            default = required[key]
-            print(f"  {key}={default}")
-        print()
-        answer = input("Add missing vars with default values? [Y/n] ").strip().lower()
-        if answer in ("", "y", "yes"):
-            for key in missing:
-                set_env_value(env_file, key, required[key])
-            ok(f"Added {len(missing)} missing var(s) to {env_file}")
-        else:
-            fatal(
-                "Cannot start with missing env vars. Add them manually or re-run the wizard."
-            )
+    return bundled if bundled.exists() else None
 
 
 # ---------------------------------------------------------------------------
