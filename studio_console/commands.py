@@ -3143,6 +3143,9 @@ def cmd_self_update(context: str) -> None:
     _after_console_update(pick["version"])
 
 
+_WHEEL_URL = "https://github.com/selfhosthub/studio-console/releases/download/v{v}/studio_console-{v}-py3-none-any.whl"
+
+
 def _uv_install_cmd(version: str) -> list[str]:
-    """uv install of one console version, looking past the cached package list."""
-    return ["uv", "tool", "install", "--force", "--refresh-package", "studio-console", f"studio-console=={version}"]
+    """uv install of the picked release's own wheel, so no package index or cache is consulted."""
+    return ["uv", "tool", "install", "--force", _WHEEL_URL.format(v=version)]

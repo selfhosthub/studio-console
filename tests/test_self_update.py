@@ -38,7 +38,10 @@ def _wire(monkeypatch, pick=0, confirm=True, uv=True):
     return calls
 
 
-UV_1102 = ["uv", "tool", "install", "--force", "--refresh-package", "studio-console", "studio-console==1.10.2"]
+UV_1102 = [
+    "uv", "tool", "install", "--force",
+    "https://github.com/selfhosthub/studio-console/releases/download/v1.10.2/studio_console-1.10.2-py3-none-any.whl",
+]
 
 
 class TestContainerSelfUpdate:
@@ -70,7 +73,7 @@ class TestHostSelfUpdate:
         monkeypatch.setattr(commands, "_detect_install_method", lambda: "uv")
         monkeypatch.setattr("studio_console.__version__", "1.10.2")
         commands.cmd_self_update("host")
-        assert calls[-1][-1] == "studio-console==1.10.1"
+        assert calls[-1][-1].endswith("/v1.10.1/studio_console-1.10.1-py3-none-any.whl")
 
     def test_pip_pins_the_version_and_skips_its_cache(self, monkeypatch):
         calls = _wire(monkeypatch)
