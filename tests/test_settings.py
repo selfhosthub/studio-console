@@ -68,10 +68,8 @@ def test_check_value(key, value, ok):
     assert (st.check_value(_by_key()[key], value) is None) is ok
 
 
-def test_secrets_and_db_password_are_read_only():
+def test_db_credentials_and_encryption_key_are_read_only():
     for key in (
-        "SHS_JWT_SECRET_KEY",
-        "SHS_WORKER_SHARED_SECRET",
         "SHS_CREDENTIAL_ENCRYPTION_KEY",
         "POSTGRES_PASSWORD",
         "SHS_DATABASE_URL",
@@ -79,6 +77,30 @@ def test_secrets_and_db_password_are_read_only():
     ):
         assert st.is_read_only(key), key
     assert not st.is_read_only("SHS_MAX_UPLOAD_SIZE_MB")
+
+
+def test_other_secrets_are_editable():
+    for key in ("SHS_STRIPE_SECRET_KEY", "SHS_STRIPE_WEBHOOK_SECRET", "SHS_JWT_SECRET_KEY", "SHS_WORKER_SHARED_SECRET", "CLOUDFLARE_API_TOKEN"):
+        assert not st.is_read_only(key), key
+
+
+def test_secret_prompt_hides_current_value_and_enter_keeps_it(monkeypatch, capsys):
+    setting = st.Setting("SHS_STRIPE_SECRET_KEY", "BILLING", optional=True)
+    seen = []
+    monkeypatch.setattr(st, "_prompt", lambda prompt, default="": seen.append(default) or "")
+    pending = {}
+    st._edit_setting(setting, {"SHS_STRIPE_SECRET_KEY": "sk_test_abcdef"}, pending)
+    assert seen == [""]
+    assert "sk_test_abcdef" not in capsys.readouterr().out
+    assert pending == {}
+
+
+def test_secret_prompt_takes_new_value(monkeypatch):
+    setting = st.Setting("SHS_STRIPE_WEBHOOK_SECRET", "BILLING", optional=True)
+    monkeypatch.setattr(st, "_prompt", lambda prompt, default="": "whsec_new")
+    pending = {}
+    st._edit_setting(setting, {}, pending)
+    assert pending == {"SHS_STRIPE_WEBHOOK_SECRET": "whsec_new"}
 
 
 def test_sync_adds_missing_setting_under_its_section_and_keeps_values():

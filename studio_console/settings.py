@@ -46,7 +46,7 @@ _INT_MIN_RE = re.compile(r"^integer (-?\d+) or more$")
 _NUM_MIN_RE = re.compile(r"^number (-?\d+(?:\.\d+)?) or more$")
 
 # Keys that carry the database password inside a URL
-_DB_CREDENTIAL_KEYS = {"SHS_DATABASE_URL", "SHS_DATABASE_APP_URL"}
+_LOCKED_KEYS = {"SHS_DATABASE_URL", "SHS_DATABASE_APP_URL", "POSTGRES_PASSWORD", "SHS_CREDENTIAL_ENCRYPTION_KEY"}
 RESTART_NOTE = "Studio may need to be restarted for the change to take effect (Services → Restart all)."
 
 
@@ -99,8 +99,8 @@ def load_template() -> tuple[str, list[Setting]] | None:
 
 
 def is_read_only(key: str) -> bool:
-    """Secrets, the encryption key and the database password are set by Setup only."""
-    return _is_secret_key(key) or key in _DB_CREDENTIAL_KEYS
+    """The database credentials and the encryption key are set by Setup only."""
+    return key in _LOCKED_KEYS
 
 
 def check_value(setting: Setting, value: str) -> str | None:
@@ -435,8 +435,11 @@ def _edit_setting(setting: Setting, data: dict[str, str], pending: dict[str, str
     if setting.values:
         print(f"  {_dim(f'Values: {setting.values}. Default: {setting.default}.')}")
     current = pending.get(setting.key, data.get(setting.key, ""))
+    secret = _is_secret_key(setting.key)
+    if secret:
+        print(f"  Current: {_show(setting.key, current)}")
     while True:
-        value = _prompt(f"{setting.key} (Enter keeps it)", current)
+        value = _prompt(f"{setting.key} (Enter keeps it)", "" if secret else current) or current
         reason = check_value(setting, value)
         if reason is None:
             break
