@@ -1,13 +1,13 @@
 # tests/test_compose_ports.py
 
-"""The bundled compose file publishes only nginx on every interface; every other port binds 127.0.0.1."""
+"""The bundled compose file binds every published port to 127.0.0.1; nginx takes SHS_NGINX_BIND, default 127.0.0.1."""
 
 import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = REPO_ROOT / "docker-compose.yml"
-PUBLIC_SERVICES = {"nginx"}
+NGINX_BIND = "${SHS_NGINX_BIND:-127.0.0.1}:"
 
 
 def _published_ports() -> list[tuple[str, str]]:
@@ -35,6 +35,10 @@ def test_compose_publishes_ports():
     assert {"postgres", "api", "nginx"} <= services
 
 
-def test_only_nginx_is_published_on_every_interface():
-    exposed = [(s, p) for s, p in _published_ports() if s not in PUBLIC_SERVICES and not p.startswith("127.0.0.1:")]
+def test_every_port_binds_localhost_or_the_nginx_bind():
+    exposed = [
+        (s, p)
+        for s, p in _published_ports()
+        if not p.startswith("127.0.0.1:") and not (s == "nginx" and p.startswith(NGINX_BIND))
+    ]
     assert not exposed, f"ports published beyond localhost: {exposed}"

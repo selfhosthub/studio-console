@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import difflib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -16,6 +16,7 @@ from .env import (
     _package_root,
     detect_shape,
     mask_value,
+    nginx_bind,
     read_env,
     write_env,
     write_secret_text,
@@ -179,8 +180,13 @@ def plan_env_sync(env_text: str, settings: list[Setting]) -> tuple[list[Setting]
     """(settings to add, (key, value) to retire) for an existing .env."""
     body, deprecated = _split_deprecated(env_text.splitlines())
     known = _mentioned_keys(body) | _mentioned_keys(deprecated)
-    missing = [s for s in settings if not s.optional and s.key not in known]
     active = _active_keys(body)
+    values = {k: body[i].strip().partition("=")[2] for k, i in active.items()}
+    missing = [
+        replace(s, value=nginx_bind(values)) if s.key == "SHS_NGINX_BIND" else s
+        for s in settings
+        if not s.optional and s.key not in known
+    ]
     retire = [
         (key, body[i].strip().partition("=")[2])
         for key, i in active.items()

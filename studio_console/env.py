@@ -238,6 +238,11 @@ def derive_app_db_url(privileged_url: str, password: str | None = None) -> str:
     return f"{parts.scheme}://{APP_DB_ROLE}:{password}@{host}{port}{parts.path}{query}"
 
 
+def nginx_bind(env: dict[str, str]) -> str:
+    """Host address nginx is published on: loopback behind a tunnel connector, every interface otherwise."""
+    return "127.0.0.1" if env.get("CLOUDFLARE_TUNNEL_TOKEN", "").strip() else "0.0.0.0"
+
+
 def write_env(path: Path, data: dict[str, str]) -> None:
     """Atomic write of a .env file, preserving comments from existing file."""
     path.parent.mkdir(parents=True, exist_ok=True)

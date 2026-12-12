@@ -359,6 +359,7 @@ def _save_tunnel(env_file: Path, tunnel_id: str, tunnel_token: str) -> None:
     """Persist tunnel ID, token, and cloudflared compose profile to .env."""
     set_env_value(env_file, "CLOUDFLARE_TUNNEL_ID", tunnel_id)
     set_env_value(env_file, "CLOUDFLARE_TUNNEL_TOKEN", tunnel_token)
+    set_env_value(env_file, "SHS_NGINX_BIND", "127.0.0.1")
     env_data = read_env(env_file)
     profiles = env_data.get("COMPOSE_PROFILES", "")
     if "cloudflared" not in profiles:

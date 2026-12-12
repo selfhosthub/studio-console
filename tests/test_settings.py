@@ -115,6 +115,14 @@ def test_sync_adds_missing_setting_under_its_section_and_keeps_values():
     assert "SHS_NGINX_PORT=8080" in lines and "SHS_LOG_LEVEL=DEBUG" in lines
 
 
+def test_sync_adds_nginx_bind_from_the_tunnel_token():
+    template = st.parse_template("# === NGINX ===\n\n# Values: 127.0.0.1 or 0.0.0.0. Default: 127.0.0.1.\nSHS_NGINX_BIND=127.0.0.1\n")
+    tunnel, _ = st.plan_env_sync("CLOUDFLARE_TUNNEL_TOKEN=abc\n", template)
+    direct, _ = st.plan_env_sync("CLOUDFLARE_TUNNEL_TOKEN=\n", template)
+    assert [(s.key, s.value) for s in tunnel] == [("SHS_NGINX_BIND", "127.0.0.1")]
+    assert [(s.key, s.value) for s in direct] == [("SHS_NGINX_BIND", "0.0.0.0")]
+
+
 def test_sync_skips_a_setting_the_operator_commented_out():
     env = "# === API SETTINGS ===\n# SHS_MAX_UPLOAD_SIZE_MB=1024\nSHS_LOG_LEVEL=INFO\nSHS_NGINX_PORT=80\n"
     missing, _ = st.plan_env_sync(env, st.parse_template(SAMPLE))

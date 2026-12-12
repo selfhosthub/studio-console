@@ -16,6 +16,7 @@ from .constants import (
 from .env import (
     _package_root,
     derive_app_db_url,
+    nginx_bind,
     detect_context,
     read_env,
     run_quiet,
@@ -1636,6 +1637,7 @@ def wizard(context: str, env_file: Path) -> bool:
     env_data["CONSOLE_API_REPLICAS"] = str(state.api_replicas)
     env_data["CONSOLE_UI_REPLICAS"] = str(state.ui_replicas)
     env_data["SHS_NGINX_PORT"] = str(state.nginx_port)
+    env_data["SHS_NGINX_BIND"] = nginx_bind(env_data)
 
     # Always written, even empty: first boot skips its token prompt when the
     # wizard already asked (key present = answered).
@@ -1926,6 +1928,7 @@ def wizard_non_interactive(
 
     if state.cloudflare_tunnel_token:
         env_data["CLOUDFLARE_TUNNEL_TOKEN"] = state.cloudflare_tunnel_token
+    env_data["SHS_NGINX_BIND"] = nginx_bind(env_data)
 
     for comp, var in SCALE_VARS.items():
         if comp in state.components:
@@ -1967,6 +1970,7 @@ def wizard_non_interactive(
             profiles.append("cloudflared")
             set_env_value(env_file, "COMPOSE_PROFILES", ",".join(profiles))
             set_env_value(env_file, "CLOUDFLARE_TUNNEL_TOKEN", new_tunnel_token)
+            set_env_value(env_file, "SHS_NGINX_BIND", "127.0.0.1")
             has_cloudflare = True
 
     ok(f"Configuration saved to {env_file}")
