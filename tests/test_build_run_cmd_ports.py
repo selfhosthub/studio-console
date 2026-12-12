@@ -67,3 +67,29 @@ def test_resolved_override_leaves_plain_internal_ports_alone() -> None:
         "3000:3000",
         "192.168.1.10:9001:9001",
     ]
+
+
+def test_public_bind_applies_to_public_ports_only() -> None:
+    cmd = _build_run_cmd(
+        MANIFEST, "img:tag", {}, Path("/data"), publish_internal=False, public_bind="127.0.0.1"
+    )
+    assert [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-p"] == [
+        "127.0.0.1:80:80",
+        "127.0.0.1:8000:8000",
+        "127.0.0.1:9001:9001",
+    ]
+
+
+def test_nginx_bind_follows_the_tunnel_and_remembers_it(tmp_path: Path) -> None:
+    from studio_console.commands_launch import _nginx_bind
+
+    state = tmp_path / ".console-state"
+    assert _nginx_bind({"CLOUDFLARE_TUNNEL_TOKEN": "t"}, tmp_path, state) == "127.0.0.1"
+    assert _nginx_bind({}, tmp_path, state) == "127.0.0.1"
+    assert _nginx_bind({"SHS_NGINX_BIND": "0.0.0.0"}, tmp_path, state) == "0.0.0.0"
+
+
+def test_nginx_bind_without_a_tunnel_is_every_interface(tmp_path: Path) -> None:
+    from studio_console.commands_launch import _nginx_bind
+
+    assert _nginx_bind({}, tmp_path, tmp_path / ".console-state") == "0.0.0.0"

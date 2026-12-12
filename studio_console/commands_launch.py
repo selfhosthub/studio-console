@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .env import run, run_quiet
+from .env import nginx_bind, run, run_quiet
 from .tui import (
     _bold,
     _cyan,
@@ -284,6 +284,19 @@ def _cf_token_mount(workspace: Path, state_dir: Path, eff: dict) -> Path | None:
     return token_file
 
 
+def _nginx_bind(eff: dict, state_dir: Path, state_file: Path) -> str:
+    """Host address for public ports: the resolved setting, loopback behind a tunnel, else the last launch's choice."""
+    bind = eff.get("SHS_NGINX_BIND", "").strip()
+    if not bind and eff.get("CLOUDFLARE_TUNNEL_TOKEN", "").strip():
+        bind = nginx_bind(eff)
+    state = _load_state(state_file)
+    bind = bind or state.get("SHS_NGINX_BIND", "") or "0.0.0.0"
+    if state.get("SHS_NGINX_BIND") != bind:
+        state["SHS_NGINX_BIND"] = bind
+        _save_state(state, state_dir, state_file)
+    return bind
+
+
 def _build_run_cmd(
     manifest: dict,
     image_ref: str,
@@ -295,6 +308,7 @@ def _build_run_cmd(
     mounts: list[str] | None = None,
     eff: dict | None = None,
     env_file: Path | None = None,
+    public_bind: str = "",
 ) -> list[str]:
     """Assemble `docker run` from the manifest.
 
@@ -317,7 +331,10 @@ def _build_run_cmd(
             continue
         if not publish_internal and port.get("internal"):
             continue
-        cmd += ["-p", f"{c}:{c}"]
+        if port.get("internal") or public_bind in ("", "0.0.0.0"):
+            cmd += ["-p", f"{c}:{c}"]
+        else:
+            cmd += ["-p", f"{public_bind}:{c}:{c}"]
     vol = manifest["volumes"][0]["container_path"]
     cmd += ["-v", f"{workspace}:{vol}"]
     for spec in mounts or []:
@@ -383,6 +400,7 @@ def cmd_launch_full(
     cmd = _build_run_cmd(
         manifest, image_ref, creds, workspace, publish_internal=False,
         mounts=mounts, eff=eff, env_file=boot_env,
+        public_bind=_nginx_bind(eff, STATE_DIR, STATE_FILE),
     )
 
     info(f"Starting {image_ref} (data: {workspace}) ...")
@@ -685,6 +703,7 @@ def cmd_launch_core(
         mounts=mounts,
         eff=eff,
         env_file=boot_env,
+        public_bind=_nginx_bind(eff, CORE_STATE_DIR, CORE_STATE_FILE),
     )
 
     info(f"Starting {image_ref} (data: {workspace}) ...")
