@@ -1,6 +1,6 @@
 # Environment Variable Reference
 
-> **Community & support:** [SelfHostHub Innovators on Skool](https://www.skool.com/selfhostinnovators)
+> **Community & support:** [SelfHostHub Community on Skool](https://www.skool.com/selfhosthub)
 
 All Studio environment variables use the `SHS_` prefix unless noted.
 

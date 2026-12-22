@@ -951,8 +951,8 @@ def _section_entitlement(state: SetupState) -> None:
     print(
         f"  {_yellow(_bold('Unlock the Plus catalog with an Entitlement Token.'))}"
     )
-    print(f"  {_yellow(_bold('Plus access comes with the SelfHost Innovators membership.'))}")
-    print(f"\n  {_cyan('→')} {_cyan(_bold('https://www.skool.com/selfhostinnovators'))}\n")
+    print(f"  {_yellow(_bold('Plus access needs an entitlement token from the SelfHostHub Community Classroom.'))}")
+    print(f"\n  {_cyan('→')} {_cyan(_bold('https://www.skool.com/selfhosthub'))}\n")
 
     if state.entitlement_token:
         if not _interactive_yn(
