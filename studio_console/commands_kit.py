@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .constants import WORKER_CATALOG
 from .env import read_env, run, run_quiet
-from .tui import _bold, _dim, _interactive_single, _prompt, error, heading, info, ok, warn
+from .tui import _bold, _dim, _interactive_multi, _interactive_single, _prompt, error, heading, info, ok, warn
 
 # worker_type -> studio-workers pip extra (None = base install covers it)
 PIP_EXTRAS = {
@@ -27,6 +27,13 @@ PIP_EXTRAS = {
 
 # Engines whose inference needs the GPU on the worker host itself
 GPU_BOUND_TYPES = {"audio", "video"}
+
+# ComfyUI queues an operator can point a worker at: label, queue, worker type that names it
+COMFYUI_QUEUES = [
+    ("Image", "comfyui_image_jobs", "comfyui-image"),
+    ("Image edit", "comfyui_image_edit_jobs", "comfyui-image-edit"),
+    ("Video", "comfyui_video_jobs", "comfyui-video"),
+]
 
 # Minimum Python studio-workers installs on; the printed venv line must guarantee it
 WORKERS_MIN_PYTHON = (3, 12)
@@ -593,7 +600,7 @@ def _print_native_kit(
         print(f"    {note}")
     print()
     info("doctor fails when torch cannot see the GPU; fix the install before running.")
-    ok("Once started, the worker registers itself: Studio UI, Settings, Workers.")
+    ok("Once started, the worker asks to join: approve it in Studio, Infrastructure, Worker Enrollment.")
     print(
         f"  {_dim('The API refuses a worker whose studio-workers version differs from its own.')}"
     )
@@ -680,6 +687,7 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
 
     # Per-type extras
     gpu = ""
+    run_type = entry["worker_type"]
     extra_env: list[tuple[str, str]] = []
     if entry["worker_type"] == "audio":
         if not native:
@@ -692,6 +700,19 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
     elif entry["worker_type"] == "comfyui-image":
         comfy = _pick_comfyui_url(env_data, native)
         extra_env.append(("SHS_COMFYUI_URL", comfy))
+        if not env_data.get("SHS_WORKER_QUEUES"):
+            picked = [
+                COMFYUI_QUEUES[i]
+                for i in _interactive_multi(
+                    "Which jobs can this ComfyUI server run? (its GPU, memory, nodes and models)",
+                    [c[0] for c in COMFYUI_QUEUES],
+                    selected={0},
+                    required=True,
+                    nav=False,
+                )
+            ]
+            run_type = picked[0][2]
+            extra_env.append(("SHS_WORKER_QUEUES", ",".join(c[1] for c in picked)))
 
     # Ordered queue list passthrough: the wheel/image derives the default
     # from the worker type; an operator override in .env reaches the worker.
@@ -721,7 +742,7 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
         ("SHS_API_BASE_URL", api_url),
         ("SHS_PUBLIC_BASE_URL", public_base),
         ("SHS_WORKER_SHARED_SECRET", secret),
-        ("SHS_WORKER_TYPE", entry["worker_type"]),
+        ("SHS_WORKER_TYPE", run_type),
         ("SHS_WORKSPACE_ROOT", workspace),
         *extra_env,
     ]
@@ -756,13 +777,10 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
     print()
     for line in lines:
         print(f"    {line}")
-    if venv_note:
-        print()
-        print(f"    {_dim(venv_note)}")
     print()
     print(f"  {_bold('Connectivity:')}")
     for note in _connectivity_notes(api_url, env_data) + _measured_notes(api_url):
         print(f"    {note}")
     print()
-    ok("Once started, the worker registers itself: Studio UI, Settings, Workers.")
+    ok("Once started, the worker asks to join: approve it in Studio, Infrastructure, Worker Enrollment.")
     print()

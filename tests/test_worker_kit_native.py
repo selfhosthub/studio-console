@@ -237,3 +237,49 @@ class TestNativeVenvCmd:
             "audio", "1.3.0", "./w.env", "uv venv --python 3.12 --seed studio-worker"
         )
         assert lines[0] == "uv venv --python 3.12 --seed studio-worker"
+
+
+class TestRemoteDockerKit:
+    def test_remote_docker_path_prints_commands_and_finishes(self, monkeypatch, tmp_path, capsys):
+        env = tmp_path / ".env"
+        env.write_text(
+            "SHS_WORKER_SHARED_SECRET=s3cret\n"
+            "SHS_STUDIO_VERSION=1.16.1\n"
+            "SHS_PUBLIC_API_HOST=api.example.com\n"
+        )
+        answers = iter([2, 0])
+        monkeypatch.setattr(kit, "_interactive_single", lambda q, items, default=0: next(answers))
+        monkeypatch.setattr(kit, "_prompt", lambda q, default="": default)
+        monkeypatch.setattr(kit, "_pick_comfyui_url", lambda env_data, native: "http://host.docker.internal:8188")
+        monkeypatch.setattr(kit, "_measured_notes", lambda url: [])
+        monkeypatch.setattr(kit, "_print_secret_handoff", lambda *a, **k: None)
+        kit.cmd_worker_kit("prod", env)
+        out = capsys.readouterr().out
+        assert "docker run" in out
+        assert "Connectivity:" in out
+        assert "asks to join" in out
+        assert (tmp_path / f"studio-worker-{WORKER_CATALOG[0]['worker_type']}.env").exists()
+
+    def _run_comfyui(self, monkeypatch, tmp_path, picked):
+        env = tmp_path / ".env"
+        env.write_text("SHS_WORKER_SHARED_SECRET=s3cret\nSHS_PUBLIC_API_HOST=api.example.com\n")
+        comfy = next(i for i, w in enumerate(WORKER_CATALOG) if w["worker_type"] == "comfyui-image")
+        answers = iter([2, comfy])
+        monkeypatch.setattr(kit, "_interactive_single", lambda q, items, default=0: next(answers))
+        monkeypatch.setattr(kit, "_interactive_multi", lambda q, items, **k: picked)
+        monkeypatch.setattr(kit, "_prompt", lambda q, default="": default)
+        monkeypatch.setattr(kit, "_pick_comfyui_url", lambda env_data, native: "http://host.docker.internal:8188")
+        monkeypatch.setattr(kit, "_measured_notes", lambda url: [])
+        monkeypatch.setattr(kit, "_print_secret_handoff", lambda *a, **k: None)
+        kit.cmd_worker_kit("prod", env)
+        return (tmp_path / "studio-worker-comfyui-image.env").read_text()
+
+    def test_comfyui_announces_every_picked_queue(self, monkeypatch, tmp_path):
+        out = self._run_comfyui(monkeypatch, tmp_path, [0, 1, 2])
+        assert "SHS_WORKER_TYPE=comfyui-image\n" in out
+        assert "SHS_WORKER_QUEUES=comfyui_image_jobs,comfyui_image_edit_jobs,comfyui_video_jobs" in out
+
+    def test_comfyui_edit_only_uses_edit_worker_type(self, monkeypatch, tmp_path):
+        out = self._run_comfyui(monkeypatch, tmp_path, [1])
+        assert "SHS_WORKER_TYPE=comfyui-image-edit" in out
+        assert "SHS_WORKER_QUEUES=comfyui_image_edit_jobs" in out
