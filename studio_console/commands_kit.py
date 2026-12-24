@@ -693,6 +693,20 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
             )
             == 0
         )
+    elif placement != PLACEMENT_LOCAL:
+        # Rented GPU boxes are usually containers already, so a remote host
+        # defaults to the pip install; a LAN machine defaults to Docker.
+        native = (
+            _interactive_single(
+                "Which kit?",
+                [
+                    "Native (pip install into a venv on the worker machine)",
+                    "Docker (container on the worker machine)",
+                ],
+                default=0 if placement == PLACEMENT_REMOTE else 1,
+            )
+            == 0
+        )
 
     # API target: derived by topology (URL plus the transport that makes it
     # resolve: compose network, host-gateway, LAN mapping, tunnel DNS). A
@@ -726,7 +740,12 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
             ("SHS_WHISPER_MODEL", env_data.get("SHS_WHISPER_MODEL", "base"))
         )
     elif entry["worker_type"] == "comfyui-image":
-        comfy = _pick_comfyui_url(env_data, native)
+        if native and placement != PLACEMENT_LOCAL:
+            comfy = _prompt(
+                "ComfyUI server URL, as reachable FROM THE WORKER", "http://127.0.0.1:8188"
+            ).rstrip("/")
+        else:
+            comfy = _pick_comfyui_url(env_data, native)
         extra_env.append(("SHS_COMFYUI_URL", comfy))
         if not env_data.get("SHS_WORKER_QUEUES"):
             picked = [

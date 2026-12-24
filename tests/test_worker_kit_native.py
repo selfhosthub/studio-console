@@ -247,7 +247,7 @@ class TestRemoteDockerKit:
             "SHS_STUDIO_VERSION=1.16.2\n"
             "SHS_PUBLIC_API_HOST=api.example.com\n"
         )
-        answers = iter([2, 0])
+        answers = iter([2, 0, 1])
         monkeypatch.setattr(kit, "_interactive_single", lambda q, items, default=0: next(answers))
         monkeypatch.setattr(kit, "_prompt", lambda q, default="": default)
         monkeypatch.setattr(kit, "_pick_comfyui_url", lambda env_data, native: "http://host.docker.internal:8188")
@@ -266,7 +266,7 @@ class TestRemoteDockerKit:
         env = tmp_path / ".env"
         env.write_text("SHS_WORKER_SHARED_SECRET=s3cret\nSHS_PUBLIC_API_HOST=api.example.com\n")
         comfy = next(i for i, w in enumerate(WORKER_CATALOG) if w["worker_type"] == "comfyui-image")
-        answers = iter([2, comfy])
+        answers = iter([2, comfy, 1])
         monkeypatch.setattr(kit, "_interactive_single", lambda q, items, default=0: next(answers))
         monkeypatch.setattr(kit, "_interactive_multi", lambda q, items, **k: picked)
         monkeypatch.setattr(kit, "_prompt", lambda q, default="": default)
@@ -289,6 +289,54 @@ class TestRemoteDockerKit:
         out = self._run_comfyui(monkeypatch, tmp_path, [1])
         assert "SHS_WORKER_TYPE=comfyui-image-edit" in out
         assert "SHS_WORKER_QUEUES=comfyui_image_edit_jobs" in out
+
+
+class TestKitChoiceOffHost:
+    def _run(self, monkeypatch, tmp_path, placement, kit_pick):
+        env = tmp_path / ".env"
+        env.write_text(
+            "SHS_WORKER_SHARED_SECRET=s3cret\nSHS_STUDIO_VERSION=1.17.0\nSHS_PUBLIC_API_HOST=api.example.com\n"
+        )
+        comfy = next(i for i, w in enumerate(WORKER_CATALOG) if w["worker_type"] == "comfyui-image")
+        asked = {}
+
+        def single(q, items, default=0):
+            if q == "Which kit?":
+                asked["default"] = default
+                return kit_pick if kit_pick is not None else default
+            return {"Where will this worker run?": placement, "Which worker?": comfy}[q]
+
+        monkeypatch.setattr(kit, "_interactive_single", single)
+        monkeypatch.setattr(kit, "_interactive_multi", lambda q, items, **k: [0])
+        monkeypatch.setattr(kit, "_prompt", lambda q, default="": default)
+        monkeypatch.setattr(kit, "_pick_comfyui_url", lambda env_data, native: "http://host.docker.internal:8188")
+        monkeypatch.setattr(kit, "_pick_lan_ip", lambda env_data: "192.168.1.5")
+        monkeypatch.setattr(kit, "_workers_dist_version", lambda tag: "1.13.0")
+        monkeypatch.setattr(kit, "_measured_notes", lambda url: [])
+        monkeypatch.setattr(kit, "_print_secret_handoff", lambda *a, **k: None)
+        kit.cmd_worker_kit("prod", env)
+        return asked, (tmp_path / "studio-worker-comfyui-image.env").read_text()
+
+    def test_remote_host_defaults_to_native(self, monkeypatch, tmp_path, capsys):
+        asked, env = self._run(monkeypatch, tmp_path, 2, None)
+        out = capsys.readouterr().out
+        assert asked["default"] == 0
+        assert 'pip install "studio-workers[comfyui]==1.13.0"' in out
+        assert "studio-workers doctor --engine comfyui" in out
+        assert "docker run" not in out
+        assert "SHS_WORKSPACE_ROOT=~/studio-workspace" in env
+        assert "SHS_COMFYUI_URL=http://127.0.0.1:8188" in env
+
+    def test_lan_defaults_to_docker(self, monkeypatch, tmp_path, capsys):
+        asked, env = self._run(monkeypatch, tmp_path, 1, None)
+        assert asked["default"] == 1
+        assert "docker run" in capsys.readouterr().out
+        assert "SHS_WORKSPACE_ROOT=/workspace" in env
+
+    def test_lan_native_on_request(self, monkeypatch, tmp_path, capsys):
+        _, env = self._run(monkeypatch, tmp_path, 1, 0)
+        assert "studio-workers run --type comfyui-image" in capsys.readouterr().out
+        assert "SHS_COMFYUI_URL=http://127.0.0.1:8188" in env
 
 
 class TestSavedCredentialAdvice:
