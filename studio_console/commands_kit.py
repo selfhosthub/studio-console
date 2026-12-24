@@ -550,6 +550,34 @@ def _print_secret_handoff(kit_env_path: Path, env_file_ref: str, placement: str)
         print(f"    scp {kit_env_path} <user>@<worker-host>:{env_file_ref}")
 
 
+# First Studio release whose workers run on their saved credential alone
+SAVED_CREDENTIAL_SINCE = (1, 16, 2)
+
+
+def _keeps_saved_credential(tag: str) -> bool:
+    """Whether workers of this Studio tag boot without the fleet secret once approved."""
+    try:
+        return tuple(int(p) for p in tag.lstrip("v").split(".")[:3]) >= SAVED_CREDENTIAL_SINCE
+    except ValueError:
+        return tag == "latest"
+
+
+def _print_admission_steps(
+    placement: str, env_file_ref: str, container: str | None, tag: str
+) -> None:
+    """What happens after the worker starts: approval, its status, and the secret's removal."""
+    ok("Once started, the worker asks to join: approve it in Studio, Infrastructure, Worker Enrollment.")
+    if container:
+        info(f"Its log shows waiting, approved, paused or revoked: docker logs -f {container}")
+    else:
+        info("Its output shows waiting, approved, paused or revoked.")
+    if placement != PLACEMENT_LOCAL and _keeps_saved_credential(tag):
+        info(
+            f"Once approved, delete the SHS_WORKER_SHARED_SECRET line from {env_file_ref} on the "
+            "worker machine; the worker keeps its own credential in its workspace."
+        )
+
+
 def _print_native_kit(
     entry: dict,
     tag: str,
@@ -600,7 +628,7 @@ def _print_native_kit(
         print(f"    {note}")
     print()
     info("doctor fails when torch cannot see the GPU; fix the install before running.")
-    ok("Once started, the worker asks to join: approve it in Studio, Infrastructure, Worker Enrollment.")
+    _print_admission_steps(placement, env_file_ref, None, tag)
     print(
         f"  {_dim('The API refuses a worker whose studio-workers version differs from its own.')}"
     )
@@ -738,7 +766,15 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
     else:
         workspace = "/workspace"
 
+    default_name = (
+        f"{socket.gethostname()}-{run_type}" if placement == PLACEMENT_LOCAL else f"{run_type}-worker"
+    )
+    worker_name = _prompt(
+        "Worker name the super admin sees (say which machine it is)", default_name
+    ).strip() or default_name
+
     run_env = [
+        ("SHS_WORKER_NAME", worker_name),
         ("SHS_API_BASE_URL", api_url),
         ("SHS_PUBLIC_BASE_URL", public_base),
         ("SHS_WORKER_SHARED_SECRET", secret),
@@ -782,5 +818,5 @@ def cmd_worker_kit(context: str, env_file: Path) -> None:
     for note in _connectivity_notes(api_url, env_data) + _measured_notes(api_url):
         print(f"    {note}")
     print()
-    ok("Once started, the worker asks to join: approve it in Studio, Infrastructure, Worker Enrollment.")
+    _print_admission_steps(placement, env_file_ref, f"studio-{entry['profile']}", tag)
     print()

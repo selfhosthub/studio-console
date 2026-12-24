@@ -244,7 +244,7 @@ class TestRemoteDockerKit:
         env = tmp_path / ".env"
         env.write_text(
             "SHS_WORKER_SHARED_SECRET=s3cret\n"
-            "SHS_STUDIO_VERSION=1.16.1\n"
+            "SHS_STUDIO_VERSION=1.16.2\n"
             "SHS_PUBLIC_API_HOST=api.example.com\n"
         )
         answers = iter([2, 0])
@@ -258,6 +258,8 @@ class TestRemoteDockerKit:
         assert "docker run" in out
         assert "Connectivity:" in out
         assert "asks to join" in out
+        assert "docker logs -f studio-" in out
+        assert "delete the SHS_WORKER_SHARED_SECRET line" in out
         assert (tmp_path / f"studio-worker-{WORKER_CATALOG[0]['worker_type']}.env").exists()
 
     def _run_comfyui(self, monkeypatch, tmp_path, picked):
@@ -279,7 +281,19 @@ class TestRemoteDockerKit:
         assert "SHS_WORKER_TYPE=comfyui-image\n" in out
         assert "SHS_WORKER_QUEUES=comfyui_image_jobs,comfyui_image_edit_jobs,comfyui_video_jobs" in out
 
+    def test_kit_names_the_worker(self, monkeypatch, tmp_path):
+        out = self._run_comfyui(monkeypatch, tmp_path, [0])
+        assert "SHS_WORKER_NAME=comfyui-image-worker" in out
+
     def test_comfyui_edit_only_uses_edit_worker_type(self, monkeypatch, tmp_path):
         out = self._run_comfyui(monkeypatch, tmp_path, [1])
         assert "SHS_WORKER_TYPE=comfyui-image-edit" in out
         assert "SHS_WORKER_QUEUES=comfyui_image_edit_jobs" in out
+
+
+class TestSavedCredentialAdvice:
+    def test_only_from_the_release_that_supports_it(self):
+        assert kit._keeps_saved_credential("1.16.2")
+        assert kit._keeps_saved_credential("v1.17.0")
+        assert not kit._keeps_saved_credential("1.16.1")
+        assert kit._keeps_saved_credential("latest")
